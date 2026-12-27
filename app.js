@@ -116,11 +116,10 @@ function renderLib() {
   const all = [...songs.values()].filter(s => (tag === 'Todas' || (s.tags || []).includes(tag)) && q.every(w => s._f.includes(w))).sort((a, b) => a._k.localeCompare(b._k));
   $('count').textContent = songs.size ? `${songs.size.toLocaleString('pt-BR')} cifras` + (q.length || tag !== 'Todas' ? ` · ${all.length} encontradas` : '')
     : loaded ? (canEdit() ? 'Nenhuma cifra ainda. Toque em Atualizar para trazer as cifras do Drive.' : 'Nenhuma cifra ainda.') : 'Carregando cifras…';
-  const items = all.slice(0, limit).map(s => el('button', { className: 'card', on: { click: () => openSong(s.id) } },
+  const items = all.map(s => el('button', { className: 'card', on: { click: () => openSong(s.id) } },
     el('span', { className: 'tom', textContent: tomOf(s, shift[s.id] || 0) }),
     el('span', { className: 'ct' }, el('b', { textContent: s.t }), s.a ? el('small', { textContent: s.a }) : null),
     el('span', { className: 'tag', textContent: (s.tags || []).slice(0, 2).join(' · ') })));
-  if (all.length > limit) items.push(el('button', { className: 'more', textContent: `Mostrar mais (${all.length - limit})`, on: { click: () => { limit += 150; renderLib(); } } }));
   if (songs.size && !all.length) items.push(el('p', { className: 'note', textContent: 'Nenhuma cifra encontrada. Tente outra palavra.' }));
   $('results').replaceChildren(...items);
 }
