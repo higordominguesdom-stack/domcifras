@@ -1,0 +1,356 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const firebaseConfig = {
+  apiKey: 'AIzaSyDoLk6RLGRr8iH8R7aZGvtBHypG0hM3Caw',
+  authDomain: 'domcifras-6beab.firebaseapp.com',
+  projectId: 'domcifras-6beab',
+  storageBucket: 'domcifras-6beab.firebasestorage.app',
+  messagingSenderId: '1057438553640',
+  appId: '1:1057438553640:web:b6dd8aa88fff5cca73071d'
+};
+// Pasta "Cifras" no Google Drive
+const FOLDER = '12fHef35NO2c8XPTqw6TNc9TELoUtJfXh';
+const CHUNKS = 16;
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch { db = initializeFirestore(app, {}); }
+
+const $ = id => document.getElementById(id);
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); if (props) for (const k in props) { if (k === 'on') for (const ev in props.on) e.addEventListener(ev, props.on[ev]); else if (k in e) e[k] = props[k]; else e.setAttribute(k, props[k]); } for (const c of kids) if (c != null) e.append(c); return e; };
+const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const store = { get(k, d) { try { const v = localStorage.getItem('dom.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('dom.' + k, JSON.stringify(v)); } catch {} } };
+
+/* ---------- acordes ---------- */
+const SH = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'], FL = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+const IDX = {C:0,'C#':1,Db:1,D:2,'D#':3,Eb:3,E:4,F:5,'F#':6,Gb:6,G:7,'G#':8,Ab:8,A:9,'A#':10,Bb:10,B:11,Cb:11,Fb:4,'E#':5,'B#':0};
+const CHORD = /^[A-G][#b]?(?:[0-9mM#b°º+()\-øΔ]|sus|add|dim|aug|maj|min|\/[A-G][#b]?)*$/;
+const isTok = w => CHORD.test(w) || /^(\||\|\||\(?\d+x\)?|\(|\)|-+|\/|%|\.+)$/i.test(w);
+const note = (x, n, fl) => { const i = IDX[x]; return i === undefined ? x : (fl ? FL : SH)[((i + n) % 12 + 12) % 12]; };
+const chord = (c, n, fl) => { const m = c.match(/^([A-G][#b]?)([^/]*)(\/([A-G][#b]?)(.*))?$/); if (!m || !n || !CHORD.test(c)) return c; return note(m[1], n, fl) + m[2] + (m[3] ? '/' + note(m[4], n, fl) + m[5] : ''); };
+const trLine = (s, n, fl) => { if (!n) return s; let out = ''; s.replace(/\S+/g, (t, p) => { out = out.padEnd(Math.max(p, out ? out.length + 1 : 0)) + chord(t, n, fl); return t; }); return out; };
+const useFlat = (s, n) => { const k = (s.tom || '').match(/^([A-G][#b]?)/); if (!k) return false; if (!n) return k[1].includes('b'); return [5, 10, 3, 8, 1].includes(((IDX[k[1]] + n) % 12 + 12) % 12); };
+const tomOf = (s, n) => { const k = (s.tom || '').match(/^([A-G][#b]?)(.*)$/); return k ? note(k[1], n, useFlat(s, n)) + k[2] : (s.tom || '?'); };
+
+/* ---------- leitura das cifras ---------- */
+// Cada linha guardada como texto com prefixo: "c" acordes, "l" letra, "s" seção (rótulo\tacordes), "b" linha em branco.
+function parseText(L, name) {
+  L = L.map(x => x.replace(/[\u200b\ufeff]/g, '').replace(/\u00a0/g, ' ').replace(/\s+$/, ''));
+  while (L.length && !L[0].trim()) L.shift();
+  while (L.length && !L[L.length - 1].trim()) L.pop();
+  const s = { t: '', a: '', o: '', tom: '', lines: [] };
+  let i = 0; const head = [];
+  while (i < L.length && head.length < 4) {
+    const x = L[i].trim();
+    if (!x) { i++; continue; }
+    if (/^tom\s*:/i.test(x)) { s.tom = x.replace(/^tom\s*:\s*/i, '').split(/\s+/)[0] || ''; i++; break; }
+    if (/^original\s*:/i.test(x)) { s.o = x.replace(/^original\s*:\s*/i, ''); i++; continue; }
+    if (/^\[|^(intro|refr|estrofe)/i.test(x) || x.split(/\s+/).every(isTok)) break;
+    head.push(x); i++;
+  }
+  s.t = head[0] || name.replace(/\.(docx?|gdoc)$/i, '').split(' - ')[0];
+  s.a = head.slice(1).join(' · ').replace(/^\((.*)\)$/, '$1');
+  if (s.t === s.t.toUpperCase()) s.t = s.t.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase());
+  const last = () => s.lines[s.lines.length - 1];
+  for (; i < L.length; i++) {
+    const x = L[i], t = x.trim();
+    if (!t) { if (s.lines.length && last() !== 'b') s.lines.push('b'); continue; }
+    let m = t.match(/^\[([^\]]+)\]\s*(.*)$/);
+    if (m && !CHORD.test(m[1])) { s.lines.push('s' + m[1] + '\t' + m[2]); continue; }
+    m = t.match(/^(intro|introdução|fim|final|solo|ponte|interlúdio|refrão|refrao)\.?\s*:\s*(.*)$/i);
+    if (m && (!m[2] || m[2].split(/\s+/).every(isTok))) { s.lines.push('s' + m[1][0].toUpperCase() + m[1].slice(1) + '\t' + m[2]); continue; }
+    if (/^tom\s*:/i.test(t) && !s.tom) { s.tom = t.replace(/^tom\s*:\s*/i, '').split(/\s+/)[0]; continue; }
+    s.lines.push((t.split(/\s+/).every(isTok) ? 'c' : 'l') + x);
+  }
+  if (!s.tom) {
+    const f = s.lines.find(l => l[0] === 'c' || (l[0] === 's' && l.split('\t')[1]));
+    const c = f && (f[0] === 'c' ? f.slice(1) : f.split('\t')[1]).trim().split(/\s+/).find(w => CHORD.test(w));
+    s.tom = c ? c.replace(/^([A-G][#b]?m?).*/, '$1') : '';
+  }
+  return s;
+}
+async function parseDocx(buf, name) {
+  const zip = await JSZip.loadAsync(buf);
+  const xml = await zip.file('word/document.xml').async('string');
+  const d = new DOMParser().parseFromString(xml, 'application/xml');
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const L = [];
+  for (const p of d.getElementsByTagNameNS(W, 'p')) {
+    let t = '';
+    const walk = n => { for (const c of n.childNodes) { if (c.namespaceURI === W && c.localName === 't') t += c.textContent; else if (c.namespaceURI === W && c.localName === 'tab') t += '    '; else if (c.namespaceURI === W && (c.localName === 'br' || c.localName === 'cr')) { L.push(t); t = ''; } else if (c.nodeType === 1 && c.localName !== 'pPr' && c.localName !== 'rPr') walk(c); } };
+    walk(p); L.push(t);
+  }
+  return parseText(L, name);
+}
+
+/* ---------- estado ---------- */
+let songs = new Map(), chunks = {}, reps = new Map(), tags = [], tag = 'Todas', limit = 80;
+let cur = null, shift = store.get('shift', {}), fs = store.get('fs', 15), stage = store.get('stage', false), speed = store.get('speed', 1);
+let rollTimer = null, curRep = null, repPos = -1, user = null, token = null, tokenAt = 0, loaded = false;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+document.body.classList.toggle('stage', stage);
+const canEdit = () => !!user;
+
+function show(v) {
+  for (const s of document.querySelectorAll('.view')) s.classList.toggle('on', s.id === v);
+  $('tabs').style.display = v === 'song' ? 'none' : '';
+  $('tabLib').setAttribute('aria-current', v === 'lib' ? 'page' : 'false');
+  $('tabReps').setAttribute('aria-current', v === 'reps' || v === 'rep' ? 'page' : 'false');
+  if (v !== 'song') stopRoll();
+}
+
+/* ---------- biblioteca ---------- */
+function buildTags() {
+  const cnt = {};
+  for (const s of songs.values()) for (const t of s.tags || []) cnt[t] = (cnt[t] || 0) + 1;
+  tags = ['Todas', ...Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a]).slice(0, 16)];
+  if (!tags.includes(tag)) tag = 'Todas';
+  $('chips').replaceChildren(...tags.map(t => el('button', { className: 'chip', textContent: t, 'aria-pressed': String(t === tag), on: { click: () => { tag = t; limit = 80; buildTags(); renderLib(); } } })));
+}
+function renderLib() {
+  const q = plain($('q').value).trim().split(/\s+/).filter(Boolean);
+  const all = [...songs.values()].filter(s => (tag === 'Todas' || (s.tags || []).includes(tag)) && q.every(w => s._f.includes(w))).sort((a, b) => a._k.localeCompare(b._k));
+  $('count').textContent = songs.size ? `${songs.size.toLocaleString('pt-BR')} cifras` + (q.length || tag !== 'Todas' ? ` · ${all.length} encontradas` : '')
+    : loaded ? (canEdit() ? 'Nenhuma cifra ainda. Toque em Atualizar para trazer as cifras do Drive.' : 'Nenhuma cifra ainda.') : 'Carregando cifras…';
+  const items = all.slice(0, limit).map(s => el('button', { className: 'card', on: { click: () => openSong(s.id) } },
+    el('span', { className: 'tom', textContent: tomOf(s, shift[s.id] || 0) }),
+    el('span', { className: 'ct' }, el('b', { textContent: s.t }), s.a ? el('small', { textContent: s.a }) : null),
+    el('span', { className: 'tag', textContent: (s.tags || []).slice(0, 2).join(' · ') })));
+  if (all.length > limit) items.push(el('button', { className: 'more', textContent: `Mostrar mais (${all.length - limit})`, on: { click: () => { limit += 150; renderLib(); } } }));
+  if (songs.size && !all.length) items.push(el('p', { className: 'note', textContent: 'Nenhuma cifra encontrada. Tente outra palavra.' }));
+  $('results').replaceChildren(...items);
+}
+$('q').addEventListener('input', () => { limit = 80; renderLib(); });
+
+/* ---------- cifra ---------- */
+function openSong(id, fromRep) {
+  const s = songs.get(id); if (!s) return;
+  cur = s; if (!fromRep) { curRep = null; repPos = -1; }
+  $('sT').textContent = s.t; $('sA').textContent = s.a || '';
+  $('repnav').classList.toggle('on', !!curRep);
+  if (curRep) { $('prev').disabled = repPos <= 0; $('next').disabled = repPos >= curRep.items.length - 1; }
+  $('addRep').hidden = !canEdit() || !!curRep;
+  renderSheet(); show('song'); $('sheet').scrollTop = 0;
+}
+const curShift = () => curRep ? (curRep.items[repPos]?.shift ?? 0) : (shift[cur.id] || 0);
+function renderSheet() {
+  const s = cur, n = curShift(), fl = useFlat(s, n);
+  $('sTom').textContent = tomOf(s, n);
+  $('meta').textContent = [s.o ? 'Original: ' + s.o : '', n ? `Tom original: ${s.tom}` : ''].filter(Boolean).join(' · ');
+  $('lines').style.fontSize = fs + 'px';
+  $('lines').replaceChildren(...(s.lines || []).map(l => {
+    const k = l[0], x = l.slice(1);
+    if (k === 'b') return el('div', { className: 'bl' });
+    if (k === 's') { const [lab, c = ''] = x.split('\t'); return el('div', { className: 's' }, el('b', { textContent: (lab.length < 16 ? '[' + lab + ']' : lab) + (c ? '  ' : '') }), el('span', { className: 'c', textContent: trLine(c, n, fl) })); }
+    if (k === 'c') return el('div', { className: 'c', textContent: trLine(x, n, fl) });
+    return el('div', { textContent: x });
+  }));
+  $('stage').setAttribute('aria-pressed', String(stage)); $('spd').textContent = speed + 'x';
+}
+function setShift(d) {
+  if (curRep) { curRep.items[repPos].shift = curShift() + d; if (canEdit()) saveRep(curRep); }
+  else { shift[cur.id] = curShift() + d; if (!shift[cur.id]) delete shift[cur.id]; store.set('shift', shift); }
+  renderSheet();
+}
+$('tUp').onclick = () => setShift(1); $('tDown').onclick = () => setShift(-1);
+$('fUp').onclick = () => { fs = Math.min(28, fs + 1); store.set('fs', fs); renderSheet(); };
+$('fDown').onclick = () => { fs = Math.max(10, fs - 1); store.set('fs', fs); renderSheet(); };
+$('stage').onclick = () => { stage = !stage; store.set('stage', stage); document.body.classList.toggle('stage', stage); renderSheet(); };
+function stopRoll() { clearInterval(rollTimer); rollTimer = null; $('roll').setAttribute('aria-pressed', 'false'); $('roll').textContent = 'Rolar'; }
+function startRoll() {
+  if (reduce.matches) { $('meta').textContent = 'A rolagem automática fica desligada porque o aparelho pede menos movimento.'; return; }
+  stopRoll(); $('roll').setAttribute('aria-pressed', 'true'); $('roll').textContent = 'Parar';
+  let acc = 0; rollTimer = setInterval(() => { acc += speed * 0.6; if (acc >= 1) { $('sheet').scrollTop += Math.floor(acc); acc %= 1; } }, 40);
+}
+$('roll').onclick = () => rollTimer ? stopRoll() : startRoll();
+$('spd').onclick = () => { speed = speed >= 3 ? 0.5 : speed + 0.5; store.set('speed', speed); $('spd').textContent = speed + 'x'; };
+reduce.addEventListener('change', () => { if (reduce.matches) stopRoll(); });
+$('back').onclick = () => { if (curRep) openRep(curRep.id); else { show('lib'); renderLib(); } };
+$('prev').onclick = () => { if (repPos > 0) { repPos--; openSong(curRep.items[repPos].id, true); } };
+$('next').onclick = () => { if (repPos < curRep.items.length - 1) { repPos++; openSong(curRep.items[repPos].id, true); } };
+$('addRep').onclick = () => pickRep(cur);
+
+/* ---------- repertórios ---------- */
+const repArr = () => [...reps.values()].sort((a, b) => (b.when || '').localeCompare(a.when || '') || (a.name || '').localeCompare(b.name || ''));
+const fmtDate = d => { if (!d) return ''; const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); };
+function renderReps() {
+  $('newRep').hidden = !canEdit();
+  const list = repArr().map(r => el('button', { className: 'card', on: { click: () => openRep(r.id) } },
+    el('span', { className: 'tom', textContent: String(r.items.length) }),
+    el('span', { className: 'ct' }, el('b', { textContent: r.name }), el('small', { textContent: fmtDate(r.when) || 'Sem data' }))));
+  if (!list.length) list.push(el('p', { className: 'note', textContent: canEdit() ? 'Nenhum repertório ainda. Toque em "+ Novo" para criar o primeiro.' : 'Nenhum repertório ainda.' }));
+  $('repList').replaceChildren(...list);
+}
+function openRep(id) {
+  const r = reps.get(id); if (!r) { show('reps'); renderReps(); return; }
+  curRep = r; repPos = -1;
+  try { history.replaceState(null, '', '#r-' + id); } catch {}
+  $('rT').textContent = r.name; $('rW').textContent = fmtDate(r.when); $('delRep').hidden = !canEdit(); $('shareMsg').textContent = '';
+  const items = r.items.map((it, i) => {
+    const s = songs.get(it.id);
+    const row = el('div', { className: 'ri' }, el('span', { className: 'n', textContent: String(i + 1) }),
+      el('button', { className: 'open', on: { click: () => { repPos = i; openSong(it.id, true); } } },
+        el('b', { textContent: s ? s.t : 'Cifra removida do Drive' }),
+        el('small', {}, 'Tom ', el('i', { textContent: s ? tomOf(s, it.shift || 0) : '?' }), s && s.a ? ' · ' + s.a : '')));
+    if (canEdit()) row.append(
+      el('button', { className: 'sq', textContent: '↑', 'aria-label': 'Subir na ordem', disabled: i === 0, on: { click: () => { [r.items[i - 1], r.items[i]] = [r.items[i], r.items[i - 1]]; saveRep(r); openRep(r.id); } } }),
+      el('button', { className: 'sq', textContent: '✕', 'aria-label': 'Tirar do repertório', on: { click: () => { r.items.splice(i, 1); saveRep(r); openRep(r.id); } } }));
+    return row;
+  });
+  if (!items.length) items.push(el('p', { className: 'note', textContent: 'Repertório vazio. Abra uma cifra na Biblioteca e toque em "+ Repertório".' }));
+  $('repItems').replaceChildren(...items);
+  show('rep');
+}
+$('repBack').onclick = () => { curRep = null; try { history.replaceState(null, '', location.pathname + location.search); } catch {} show('reps'); renderReps(); };
+$('play').onclick = () => { if (curRep && curRep.items.length) { repPos = 0; openSong(curRep.items[0].id, true); } };
+$('share').onclick = async () => {
+  const url = location.href.split('#')[0] + '#r-' + curRep.id;
+  if (navigator.share) { try { await navigator.share({ title: curRep.name, text: 'Repertório: ' + curRep.name, url }); return; } catch {} }
+  try { await navigator.clipboard.writeText(url); $('shareMsg').textContent = 'Link copiado. Quem abrir vê as mesmas músicas, na mesma ordem e no mesmo tom.'; }
+  catch { $('shareMsg').textContent = 'Copie este link: ' + url; }
+};
+$('delRep').onclick = () => dialog('Apagar este repertório?', [['Apagar', async () => { const id = curRep.id; curRep = null; show('reps'); try { await deleteDoc(doc(db, 'reps', id)); } catch (e) { status('Não foi possível apagar', e.message); } }], ['Cancelar', null]]);
+$('newRep').onclick = () => repForm();
+function repForm(then) {
+  const name = el('input', { type: 'text', id: 'rn', placeholder: 'Ex.: Missa de domingo' });
+  const d = new Date(), when = el('input', { type: 'date', id: 'rd', value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` });
+  $('dlgBody').replaceChildren(el('h3', { textContent: 'Novo repertório' }), el('label', { htmlFor: 'rn', textContent: 'Nome' }), name, el('label', { htmlFor: 'rd', textContent: 'Data' }), when,
+    el('button', { className: 'gold', textContent: 'Criar', on: { click: async () => { const r = { id: Date.now().toString(36), name: name.value.trim() || 'Repertório', when: when.value, items: [] }; if (then) then(r); $('dlg').close(); await saveRep(r); if (!then) openRep(r.id); } } }),
+    el('button', { className: 'pick', textContent: 'Cancelar', on: { click: () => $('dlg').close() } }));
+  $('dlg').showModal(); name.focus();
+}
+function pickRep(s) {
+  const add = r => { r.items.push({ id: s.id, shift: shift[s.id] || 0 }); };
+  dialog('Incluir "' + s.t + '" em…', [...repArr().slice(0, 8).map(r => [r.name + (r.when ? ' · ' + fmtDate(r.when) : ''), async () => { add(r); await saveRep(r); $('addRep').textContent = 'Incluída'; setTimeout(() => $('addRep').textContent = '+ Repertório', 1500); }]), ['+ Novo repertório', () => setTimeout(() => repForm(add), 50)], ['Cancelar', null]]);
+}
+function dialog(title, opts) {
+  $('dlgBody').replaceChildren(el('h3', { textContent: title }), ...opts.map(([t, f]) => el('button', { className: 'pick', textContent: t, on: { click: async () => { $('dlg').close(); if (f) await f(); } } })));
+  $('dlg').showModal();
+}
+async function saveRep(r) {
+  reps.set(r.id, r);
+  try { await setDoc(doc(db, 'reps', r.id), { name: r.name, when: r.when, items: r.items.map(i => ({ id: i.id, shift: i.shift || 0 })) }); }
+  catch (e) { status('Não foi possível salvar o repertório', e.message); }
+}
+
+/* ---------- abas e link ---------- */
+$('tabLib').onclick = () => { show('lib'); renderLib(); };
+$('tabReps').onclick = () => { curRep = null; show('reps'); renderReps(); };
+function route() { const m = location.hash.match(/^#r-([a-z0-9]+)$/); if (m && reps.has(m[1]) && songs.size && !$('song').classList.contains('on')) openRep(m[1]); }
+addEventListener('hashchange', route);
+
+function status(t, d, p) { $('status').classList.toggle('on', !!t); $('stT').textContent = t || ''; $('stD').textContent = d || ''; $('stP').style.width = (p == null ? 0 : p * 100) + '%'; $('stP').parentNode.style.display = p == null ? 'none' : ''; }
+$('status').addEventListener('click', () => { if (!$('stP').parentNode.style.display) return; status(''); });
+
+/* ---------- login ---------- */
+const provider = new GoogleAuthProvider();
+provider.addScope('https://www.googleapis.com/auth/drive.readonly');
+async function login() {
+  const res = await signInWithPopup(auth, provider);
+  const cred = GoogleAuthProvider.credentialFromResult(res);
+  token = cred && cred.accessToken; tokenAt = Date.now();
+}
+$('login').onclick = async () => {
+  if (user) { dialog('Sair da conta ' + (user.email || '') + '?', [['Sair', () => signOut(auth)], ['Cancelar', null]]); return; }
+  try { await login(); } catch (e) { status('Não foi possível entrar', e.message); }
+};
+onAuthStateChanged(auth, u => {
+  user = u;
+  $('login').textContent = u ? 'Sair' : 'Entrar';
+  $('sync').hidden = !u;
+  renderLib(); if ($('reps').classList.contains('on')) renderReps(); if ($('rep').classList.contains('on') && curRep) openRep(curRep.id);
+});
+
+/* ---------- Atualizar: lê a pasta Cifras do Drive ---------- */
+const LIT = ['Natal', 'Advento', 'Quaresma', 'Páscoa', 'Pentecostes', 'Comunhão', 'Ofertório', 'Entrada', 'Aclamação', 'Aleluia', 'Ato penitencial', 'Glória', 'Santo', 'Cordeiro', 'Mariana', 'Maria', 'Adoração', 'Louvor', 'Espírito Santo', 'Casamento', 'Batismo'];
+function tagsFor(name, folder, s) {
+  const out = new Set(); if (folder) out.add(folder);
+  const f = plain(name + ' ' + s.t);
+  for (const t of LIT) if (new RegExp('\\b' + plain(t) + '\\b').test(f)) out.add(t);
+  return [...out];
+}
+async function drive(path, asBuf) {
+  const r = await fetch('https://www.googleapis.com/drive/v3/' + path, { headers: { Authorization: 'Bearer ' + token } });
+  if (r.status === 401) { const e = new Error('login expirado'); e.auth = true; throw e; }
+  if (!r.ok) throw new Error('Drive respondeu ' + r.status);
+  return asBuf === 'buf' ? r.arrayBuffer() : asBuf === 'text' ? r.text() : r.json();
+}
+async function children(id) {
+  const out = []; let pt = '';
+  do {
+    const q = encodeURIComponent(`'${id}' in parents and trashed = false`);
+    const j = await drive(`files?q=${q}&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,modifiedTime)${pt ? '&pageToken=' + pt : ''}`);
+    out.push(...j.files); pt = j.nextPageToken || '';
+  } while (pt);
+  return out;
+}
+const chunkOf = id => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return 'c' + String(h % CHUNKS).padStart(2, '0'); };
+let syncing = false;
+async function sync() {
+  if (syncing) return; syncing = true; $('sync').disabled = true;
+  try {
+    if (!token || Date.now() - tokenAt > 50 * 60 * 1000) await login();
+    status('Atualizando…', 'Lendo as pastas do Drive', null);
+    const files = [];
+    const queue = [[FOLDER, '']];
+    while (queue.length) {
+      const [id, top] = queue.shift();
+      for (const f of await children(id)) {
+        if (f.mimeType === 'application/vnd.google-apps.folder') queue.push([f.id, top || f.name]);
+        else if (/wordprocessingml|google-apps\.document/.test(f.mimeType)) files.push({ ...f, folder: top });
+      }
+    }
+    const todo = files.filter(f => { const s = songs.get(f.id); return !s || s.mod !== f.modifiedTime; });
+    const ids = new Set(files.map(f => f.id));
+    const gone = [...songs.keys()].filter(id => !ids.has(id));
+    const next = {}; for (const [k, v] of Object.entries(chunks)) next[k] = { ...v };
+    const dirty = new Set();
+    for (const id of gone) { const k = chunkOf(id); if (next[k]) { delete next[k][id]; dirty.add(k); } }
+    let done = 0; const fail = [];
+    const work = async f => {
+      try {
+        const s = f.mimeType.includes('google-apps')
+          ? parseText((await drive(`files/${f.id}/export?mimeType=text/plain`, 'text')).split(/\r?\n/), f.name)
+          : await parseDocx(await drive(`files/${f.id}?alt=media`, 'buf'), f.name);
+        const k = chunkOf(f.id); next[k] = next[k] || {};
+        next[k][f.id] = { t: s.t, a: s.a, o: s.o, tom: s.tom, lines: s.lines, name: f.name, mod: f.modifiedTime, folder: f.folder, tags: tagsFor(f.name, f.folder, s) };
+        dirty.add(k);
+      } catch (e) { if (e.auth) throw e; fail.push(f.name); }
+      done++; status('Atualizando…', `Lendo ${done} de ${todo.length} cifras novas ou alteradas`, done / Math.max(1, todo.length));
+    };
+    const q = todo.slice(); await Promise.all(Array.from({ length: 6 }, async () => { while (q.length) await work(q.shift()); }));
+    status('Atualizando…', 'Salvando no banco de dados', null);
+    for (const k of dirty) await setDoc(doc(db, 'lib', k), { songs: next[k] });
+    await setDoc(doc(db, 'meta', 'sync'), { at: new Date().toISOString(), total: files.length });
+    status(todo.length || gone.length ? 'Atualização concluída' : 'Tudo em dia',
+      `${todo.length - fail.length} cifras novas ou alteradas, ${gone.length} removidas.` + (fail.length ? ` Não consegui ler: ${fail.slice(0, 5).join(', ')}${fail.length > 5 ? ` e mais ${fail.length - 5}` : ''}.` : '') + ' Toque aqui para fechar.', null);
+  } catch (e) {
+    if (e.auth) token = null;
+    status('Não foi possível atualizar', (e.auth ? 'O acesso ao Drive expirou. Toque em Atualizar de novo. ' : '') + (e.message || String(e)) + ' Toque aqui para fechar.', null);
+  } finally { syncing = false; $('sync').disabled = false; }
+}
+$('sync').onclick = sync;
+
+/* ---------- dados ---------- */
+renderLib(); buildTags();
+const t0 = setTimeout(() => { if (!loaded) $('count').textContent = 'As cifras estão demorando para carregar. Confira a internet.'; }, 10000);
+let tm;
+onSnapshot(collection(db, 'lib'), snap => {
+  clearTimeout(t0); loaded = true; chunks = {};
+  const m = new Map();
+  for (const d of snap.docs) { const ss = d.data().songs || {}; chunks[d.id] = ss; for (const [id, v] of Object.entries(ss)) { const s = { ...v, id }; s._f = plain([s.t, s.a, s.name, (s.tags || []).join(' '), (s.lines || []).filter(l => l[0] === 'l').join(' ')].join(' ')); s._k = plain(s.t); m.set(id, s); } }
+  songs = m;
+  clearTimeout(tm); tm = setTimeout(() => { buildTags(); if ($('lib').classList.contains('on')) renderLib(); route(); }, 100);
+}, e => { clearTimeout(t0); $('count').textContent = 'Não foi possível carregar as cifras: ' + e.message; });
+onSnapshot(collection(db, 'reps'), snap => {
+  reps = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data(), items: (d.data().items || []).map(i => ({ ...i })) }]));
+  if ($('reps').classList.contains('on')) renderReps();
+  if (curRep && $('rep').classList.contains('on') && reps.has(curRep.id)) openRep(curRep.id);
+  route();
+}, () => {});
+
+if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

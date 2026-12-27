@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DOMcifras</title>
+<meta name="description" content="DOMcifras: cifras com mudança de tom, rolagem automática, modo palco e repertórios compartilhados.">
+<meta name="theme-color" content="#5A3A22">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700;800&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--brown:#5A3A22;--deep:#3F2816;--gold:#E0B85A;--sand:#D9C9A8;--paper:#FBF8F2;--ink:#2A1E14;--muted:#6B5A48;--line:#E6DCC8;--chord:#B22222}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--brown);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#app{height:100%;display:flex;flex-direction:column;max-width:900px;margin:0 auto}
+.view{flex:1;display:none;flex-direction:column;overflow:hidden}
+.view.on{display:flex}
+header{padding:max(20px,env(safe-area-inset-top)) 16px 14px;color:#fff;display:flex;flex-direction:column;gap:12px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sp{flex:1}
+h1{margin:0;font-size:34px;line-height:1.05;font-weight:800}
+h1 span{color:var(--gold)}
+h2{margin:0;font-size:28px;line-height:1.1;font-weight:800}
+.sub{font-size:14px;color:var(--sand)}
+input[type=search],input[type=text],input[type=date]{height:46px;border-radius:12px;border:0;padding:0 14px;font-size:16px;color:var(--ink);background:#fff;width:100%}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.chip{flex:none;min-height:36px;padding:0 14px;border-radius:18px;border:1px solid var(--sand);background:transparent;color:#fff;font-size:14px;font-weight:600}
+.chip[aria-pressed=true]{background:#fff;color:var(--brown)}
+.ghost{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--sand);background:transparent;color:#fff;font-size:14px;font-weight:700}
+.list{flex:1;overflow-y:auto;padding:4px 14px 20px;display:flex;flex-direction:column;gap:10px}
+.card{display:flex;align-items:center;gap:14px;padding:12px 14px;border:0;border-radius:14px;background:var(--paper);text-align:left;color:var(--ink);width:100%}
+.tom{width:44px;height:44px;flex:none;border-radius:10px;background:#F1E8D6;color:var(--chord);font:700 17px 'Courier Prime','Courier New',monospace;display:flex;align-items:center;justify-content:center}
+.ct{flex:1;display:flex;flex-direction:column;gap:1px}
+.ct b{font-size:17px;line-height:1.25}
+.ct small{font-size:14px;color:var(--muted)}
+.tag{font-size:13px;color:var(--muted);text-align:right;max-width:30%}
+.note{color:var(--sand);font-size:14px;padding:6px 4px;margin:0}
+.more{min-height:44px;border-radius:12px;border:1px solid var(--sand);background:transparent;color:#fff;font-weight:700}
+nav{padding-bottom:env(safe-area-inset-bottom);display:flex;background:var(--deep);border-top:1px solid #74502F}
+nav button{flex:1;height:58px;border:0;background:transparent;color:var(--sand);font-size:15px;font-weight:700}
+nav button[aria-current=page]{color:var(--gold)}
+/* cifra */
+#song{background:var(--paper)}
+.bar{background:var(--brown);color:#fff;padding:10px 12px 10px 4px;display:flex;align-items:center;gap:6px}
+.icon{width:44px;height:44px;border:0;background:transparent;color:inherit;display:flex;align-items:center;justify-content:center;flex:none}
+.bt{flex:1;display:flex;flex-direction:column}
+.bt b{font-size:18px;line-height:1.2}
+.bt small{font-size:13px;color:var(--sand)}
+.tools{display:flex;gap:6px;padding:8px 12px;background:#F7F1E6;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.grp{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:#fff}
+.grp button,.tb{height:40px;min-width:40px;border:0;background:transparent;color:var(--ink);font-size:15px;font-weight:700;padding:0 10px}
+.tb{border:1px solid var(--line);border-radius:10px;background:#fff}
+.tb[aria-pressed=true]{background:var(--chord);color:#fff;border-color:var(--chord)}
+.grp span{min-width:64px;text-align:center;font-size:14px}
+.grp span b{color:var(--chord);font-family:'Courier Prime',monospace}
+#sheet{flex:1;overflow:auto;padding:16px 16px 40vh}
+#meta{font-size:14px;color:var(--muted);margin:0 0 10px}
+#lines{font-family:'Courier Prime','Courier New',monospace;line-height:1.3;width:max-content;min-width:100%}
+#lines div{white-space:pre;min-height:1.3em}
+#lines .c{color:var(--chord);font-weight:700}
+#lines .s b{color:var(--ink)}
+#lines .bl{min-height:.7em}
+.repnav{display:none;gap:8px;padding:8px 12px;border-top:1px solid var(--line);background:#F7F1E6}
+.repnav.on{display:flex}
+.repnav button{flex:1;min-height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font-weight:700}
+body.stage #song{background:#17110C}
+body.stage .bar{background:#241A12}
+body.stage .tools,body.stage .repnav{background:#1E160F;border-color:#3D2F22}
+body.stage .grp,body.stage .tb,body.stage .repnav button{background:#2A2017;border-color:#3D2F22;color:#F2EDED}
+body.stage .grp button{color:#F2EDED}
+body.stage #lines,body.stage #lines .s b{color:#F2EDED}
+body.stage #lines .c,body.stage .grp span b{color:#FF8A7A}
+body.stage #meta{color:#B8AEB0}
+/* repertório */
+.ri{display:flex;align-items:center;gap:8px;padding:10px;border-radius:14px;background:var(--paper)}
+.ri .n{width:22px;text-align:center;font-weight:700;color:var(--muted)}
+.ri .open{flex:1;border:0;background:transparent;text-align:left;color:var(--ink);padding:4px 0;display:flex;flex-direction:column}
+.ri .open b{font-size:16px}
+.ri .open small{font-size:13px;color:var(--muted)}
+.ri .open small i{color:var(--chord);font-style:normal;font-weight:700}
+.sq{width:40px;height:40px;flex:none;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);font-weight:700}
+.gold{min-height:48px;border-radius:12px;border:0;background:var(--gold);color:var(--ink);font-size:16px;font-weight:700;padding:0 16px}
+.box{border-radius:14px;background:var(--paper);padding:14px;display:flex;flex-direction:column;gap:10px}
+.box label{font-size:14px;font-weight:700}
+.box input{border:1px solid var(--line)}
+#status{cursor:pointer;display:none;margin:0 14px 10px;padding:12px 14px;border-radius:12px;background:var(--deep);color:var(--sand);font-size:14px}
+#status.on{display:block}
+#status b{color:#fff}
+.prog{height:6px;border-radius:3px;background:#74502F;margin-top:8px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--gold);width:0}
+dialog{border:0;border-radius:16px;padding:0;max-width:420px;width:calc(100% - 32px);background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:rgba(30,20,12,.6)}
+.dl{padding:18px;display:flex;flex-direction:column;gap:10px}
+.dl h3{margin:0;font-size:20px}
+.pick{min-height:46px;border-radius:12px;border:1px solid var(--line);background:#fff;text-align:left;padding:0 14px;color:var(--ink);font-weight:600}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div id="app">
+
+<section id="lib" class="view on" aria-label="Biblioteca">
+<header>
+<div class="row"><h1>DOM<span>cifras</span></h1><span class="sp"></span><button id="sync" class="ghost" hidden>Atualizar</button><button id="login" class="ghost">Entrar</button></div>
+<div class="sub" id="count">Carregando cifras…</div>
+<label for="q" class="sub">Buscar por título, artista ou trecho da letra</label>
+<input id="q" type="search" placeholder="Ex.: bendito, natal, Frei Gilson" autocomplete="off">
+<div class="chips" id="chips"></div>
+</header>
+<div id="status" role="status"><b id="stT"></b><div id="stD"></div><div class="prog"><i id="stP"></i></div></div>
+<div class="list" id="results"></div>
+</section>
+
+<section id="song" class="view" aria-label="Cifra">
+<div class="bar">
+<button class="icon" id="back" aria-label="Voltar"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+<div class="bt"><b id="sT"></b><small id="sA"></small></div>
+<button class="ghost" id="addRep">+ Repertório</button>
+</div>
+<div class="tools">
+<div class="grp"><button id="tDown" aria-label="Baixar meio tom">−</button><span>Tom <b id="sTom"></b></span><button id="tUp" aria-label="Subir meio tom">+</button></div>
+<div class="grp"><button id="fDown" aria-label="Diminuir letra">A−</button><button id="fUp" aria-label="Aumentar letra">A+</button></div>
+<div class="grp"><button id="roll" aria-label="Rolagem automática" aria-pressed="false">Rolar</button><button id="spd" aria-label="Velocidade da rolagem">1x</button></div>
+<button class="tb" id="stage" aria-pressed="false">Palco</button>
+</div>
+<div id="sheet"><p id="meta"></p><div id="lines"></div></div>
+<div class="repnav" id="repnav"><button id="prev">← Anterior</button><button id="next">Próxima →</button></div>
+</section>
+
+<section id="reps" class="view" aria-label="Repertórios">
+<header>
+<div class="row"><h2>Repertórios</h2><span class="sp"></span><button class="ghost" id="newRep" hidden>+ Novo</button></div>
+<div class="sub">Abra um repertório para tocar as músicas na ordem.</div>
+</header>
+<div class="list" id="repList"></div>
+</section>
+
+<section id="rep" class="view" aria-label="Repertório">
+<header>
+<div class="row"><button class="icon" id="repBack" aria-label="Voltar" style="color:#fff;margin-left:-10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="bt"><b id="rT" style="font-size:24px"></b><small id="rW"></small></div></div>
+<div class="row"><button class="gold" id="play">Tocar na ordem</button><button class="ghost" id="share">Copiar link</button><button class="ghost" id="delRep" hidden>Apagar</button></div>
+<div class="sub" id="shareMsg" role="status"></div>
+</header>
+<div class="list" id="repItems"></div>
+</section>
+
+<nav id="tabs"><button id="tabLib" aria-current="page">Biblioteca</button><button id="tabReps">Repertórios</button></nav>
+</div>
+
+<dialog id="dlg"><div class="dl" id="dlgBody"></div></dialog>
+
+<dialog id="dlg"><div class="dl" id="dlgBody"></div></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
