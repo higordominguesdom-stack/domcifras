@@ -250,6 +250,7 @@ $('status').addEventListener('click', () => { if (!$('stP').parentNode.style.dis
 const provider = new GoogleAuthProvider();
 provider.addScope('https://www.googleapis.com/auth/drive.readonly');
 async function login() {
+  provider.setCustomParameters({ prompt: 'consent' });
   const res = await signInWithPopup(auth, provider);
   const cred = GoogleAuthProvider.credentialFromResult(res);
   token = cred && cred.accessToken; tokenAt = Date.now();
@@ -276,7 +277,12 @@ function tagsFor(name, folder, s) {
 async function drive(path, asBuf) {
   const r = await fetch('https://www.googleapis.com/drive/v3/' + path, { headers: { Authorization: 'Bearer ' + token } });
   if (r.status === 401) { const e = new Error('login expirado'); e.auth = true; throw e; }
-  if (!r.ok) throw new Error('Drive respondeu ' + r.status);
+  if (!r.ok) {
+    let why = ''; try { const j = await r.json(); why = (j.error && (j.error.errors?.[0]?.reason || '') + ' ' + (j.error.message || '')) || ''; } catch {}
+    const e = new Error('Drive respondeu ' + r.status + (why ? ': ' + why.trim() : ''));
+    if (r.status === 403 && /insufficient|scope|PERMISSION/i.test(why)) e.auth = true;
+    throw e;
+  }
   return asBuf === 'buf' ? r.arrayBuffer() : asBuf === 'text' ? r.text() : r.json();
 }
 async function children(id) {
@@ -330,7 +336,7 @@ async function sync() {
       `${todo.length - fail.length} cifras novas ou alteradas, ${gone.length} removidas.` + (fail.length ? ` Não consegui ler: ${fail.slice(0, 5).join(', ')}${fail.length > 5 ? ` e mais ${fail.length - 5}` : ''}.` : '') + ' Toque aqui para fechar.', null);
   } catch (e) {
     if (e.auth) token = null;
-    status('Não foi possível atualizar', (e.auth ? 'O acesso ao Drive expirou. Toque em Atualizar de novo. ' : '') + (e.message || String(e)) + ' Toque aqui para fechar.', null);
+    status('Não foi possível atualizar', (e.auth ? 'Falta a permissão de ler o Drive. Toque em Atualizar de novo e, na tela do Google, marque a caixa do Google Drive. ' : '') + (e.message || String(e)) + ' Toque aqui para fechar.', null);
   } finally { syncing = false; $('sync').disabled = false; }
 }
 $('sync').onclick = sync;
