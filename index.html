@@ -47,7 +47,9 @@ input[type=search],input[type=text],input[type=date]{height:46px;border-radius:1
 nav{padding-bottom:env(safe-area-inset-bottom);display:flex;background:var(--deep);border-top:1px solid #74502F}
 nav button{flex:1;height:58px;border:0;background:transparent;color:var(--sand);font-size:15px;font-weight:700}
 nav button[aria-current=page]{color:var(--gold)}
-#lib{position:relative}#lib::before{content:'';position:absolute;inset:0;background:url(logo.png) center 55%/min(90%,620px) auto no-repeat;opacity:.3;pointer-events:none}#lib>*{position:relative}#lib .card{background:rgba(251,248,242,.86)}.chips{scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.chips{scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
+.logo{height:84px;width:auto;flex:none;background:var(--paper);border-radius:16px;padding:6px 8px}
+@media(min-width:600px){.logo{height:110px}}
 /* cifra */
 #song{background:var(--paper)}
 .bar{background:var(--brown);color:#fff;padding:10px 12px 10px 4px;display:flex;align-items:center;gap:6px}
@@ -110,8 +112,8 @@ dialog::backdrop{background:rgba(30,20,12,.6)}
 
 <section id="lib" class="view on" aria-label="Biblioteca">
 <header>
-<div class="row"><h1>DOM<span>cifras</span></h1><span class="sp"></span><button id="sync" class="ghost" hidden>Atualizar</button><button id="login" class="ghost">Entrar</button></div>
-<div class="sub" id="count">Carregando cifras…</div>
+<div class="row"><h1>DOM<span>cifras</span></h1><span class="sp"></span><img class="logo" src="logo.png" alt="Logo DOMcifras: violino, saxofone e teclado"></div>
+<div class="row"><div class="sub" id="count">Carregando cifras…</div><span class="sp"></span><button id="sync" class="ghost" hidden>Atualizar</button><button id="login" class="ghost">Entrar</button></div>
 <label for="q" class="sub">Buscar por título, artista ou trecho da letra</label>
 <input id="q" type="search" placeholder="Ex.: bendito, natal, Frei Gilson" autocomplete="off">
 <div class="chips" id="chips"></div>
@@ -160,6 +162,6 @@ dialog::backdrop{background:rgba(30,20,12,.6)}
 
 <dialog id="dlg"><div class="dl" id="dlgBody"></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="app.js?v=7"></script>
+<script type="module" src="app.js?v=8"></script>
 </body>
 </html>
