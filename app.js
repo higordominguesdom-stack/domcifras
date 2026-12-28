@@ -22,7 +22,7 @@ try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 catch { db = initializeFirestore(app, {}); }
 
 const $ = id => document.getElementById(id);
-const el = (tag, props, ...kids) => { const e = document.createElement(tag); if (props) for (const k in props) { if (k === 'on') for (const ev in props.on) e.addEventListener(ev, props.on[ev]); else if (k in e) e[k] = props[k]; else e.setAttribute(k, props[k]); } for (const c of kids) if (c != null) e.append(c); return e; };
+const el = (tag, props, ...kids) => { const e = document.createElement(tag); if (props) for (const k in props) { if (k === 'on') for (const ev in props.on) e.addEventListener(ev, props.on[ev]); else if (k in e && k !== 'list') e[k] = props[k]; else e.setAttribute(k, props[k]); } for (const c of kids) if (c != null) e.append(c); return e; };
 const plain = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const store = { get(k, d) { try { const v = localStorage.getItem('dom.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem('dom.' + k, JSON.stringify(v)); } catch {} } };
 
@@ -137,7 +137,7 @@ function openSong(id, fromRep) {
   $('sT').textContent = s.t; $('sA').textContent = s.a || '';
   $('repnav').classList.toggle('on', !!curRep);
   if (curRep) { $('prev').disabled = repPos <= 0; $('next').disabled = repPos >= curRep.items.length - 1; }
-  $('addRep').hidden = !canEdit() || !!curRep;
+  $('addRep').hidden = $('addMissa').hidden = !canEdit() || !!curRep;
   renderSheet(); show('song'); $('sheet').scrollTop = 0;
 }
 const curShift = () => curRep ? (curRep.items[repPos]?.shift ?? 0) : (shift[cur.id] || 0);
@@ -177,6 +177,25 @@ $('back').onclick = () => { if (history.state && history.state.dom === 'song') h
 $('prev').onclick = () => { if (repPos > 0) { repPos--; openSong(curRep.items[repPos].id, true); } };
 $('next').onclick = () => { if (repPos < curRep.items.length - 1) { repPos++; openSong(curRep.items[repPos].id, true); } };
 $('addRep').onclick = () => pickRep(cur);
+$('addMissa').onclick = () => pickMissa(cur);
+function pickMissa(s) {
+  const done = () => { $('addMissa').textContent = 'Incluída'; setTimeout(() => $('addMissa').textContent = '+ Missa', 1500); };
+  const put = async (r, i) => { r.items[i].id = s.id; r.items[i].shift = shift[s.id] || 0; await saveMissa(r); done(); };
+  const moments = r => {
+    const opts = r.items.map((it, i) => { const o = it.id && songs.get(it.id); return [(it.mom || 'Sem nome').toUpperCase() + (o ? ' · trocar "' + o.t + '"' : ' · vazio'), () => put(r, i)]; });
+    opts.push(['+ Novo momento', () => setTimeout(() => {
+      const inp = el('input', { type: 'text', placeholder: 'Momento (ex.: ENTRADA)', list: 'momlist' });
+      $('dlgBody').replaceChildren(el('h3', { textContent: 'Novo momento em ' + r.name }), inp,
+        el('button', { className: 'pick', textContent: 'Incluir', on: { click: async () => { $('dlg').close(); r.items.push({ mom: inp.value.trim(), id: '', shift: 0 }); await put(r, r.items.length - 1); } } }),
+        el('button', { className: 'pick', textContent: 'Cancelar', on: { click: () => $('dlg').close() } }));
+      $('dlg').showModal(); inp.focus();
+    }, 50)], ['Cancelar', null]);
+    setTimeout(() => dialog('Em qual momento de ' + r.name + '?', opts), 50);
+  };
+  const list = missaArr().slice(0, 8);
+  if (!list.length) { dialog('Nenhuma missa ainda', [['+ Nova missa', () => setTimeout(() => repForm(null, null, 'missa'), 50)], ['Cancelar', null]]); return; }
+  dialog('Incluir "' + s.t + '" em qual missa?', [...list.map(r => [r.name + (r.when ? ' · ' + fmtDate(r.when) : ''), () => moments(r)]), ['Cancelar', null]]);
+}
 
 /* ---------- repertórios ---------- */
 const repArr = () => [...reps.values()].sort((a, b) => (b.when || '').localeCompare(a.when || '') || (a.name || '').localeCompare(b.name || ''));
