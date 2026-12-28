@@ -26,7 +26,8 @@ export async function buildPdf(rep, items, h) {
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
   const head = safe(rep.name).toUpperCase();
-  const first = 16, PER = 24; // músicas no índice: 1ª página (capa) e seguintes
+  const logo = await logoData();
+  const first = logo ? 14 : 16, PER = 24; // músicas no índice: 1ª página (capa) e seguintes
   const idxPages = 1 + Math.max(0, Math.ceil((items.length - first) / PER));
   const range = ip => ip === 0 ? [0, Math.min(items.length, first)] : [first + (ip - 1) * PER, Math.min(items.length, first + ip * PER)];
 
@@ -40,6 +41,7 @@ export async function buildPdf(rep, items, h) {
     if (ip) pdf.addPage();
     let y = 92;
     if (ip === 0) {
+      if (logo) { const lh = 72, lw = lh * 360 / 284; pdf.addImage(logo, 'PNG', (W - lw) / 2, 36, lw, lh); y = 136; }
       if (rep.local) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5); pdf.setTextColor(...GOLD); pdf.text(safe(rep.local).toUpperCase(), W / 2, y, { align: 'center', charSpace: 0.6 }); }
       y += 52;
       pdf.setFont('times', 'normal'); pdf.setTextColor(...BROWN);
