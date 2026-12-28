@@ -25,9 +25,8 @@ export async function buildPdf(rep, items, h) {
   await loadLib();
   const { jsPDF } = window.jspdf;
   const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
-  const logo = await logoData();
   const head = safe(rep.name).toUpperCase();
-  const first = rep.obs ? 10 : 12, PER = 17; // músicas no índice: 1ª página (capa) e seguintes
+  const first = 16, PER = 24; // músicas no índice: 1ª página (capa) e seguintes
   const idxPages = 1 + Math.max(0, Math.ceil((items.length - first) / PER));
   const range = ip => ip === 0 ? [0, Math.min(items.length, first)] : [first + (ip - 1) * PER, Math.min(items.length, first + ip * PER)];
 
@@ -36,51 +35,42 @@ export async function buildPdf(rep, items, h) {
   let page = idxPages + 1; const startPage = plans.map(p => { const s = page; page += p.pages.length; return s; });
 
   // ---------- capa e índice ----------
+  const LINE = [228, 213, 181];
   for (let ip = 0; ip < idxPages; ip++) {
     if (ip) pdf.addPage();
-    let y = 70;
+    let y = 92;
     if (ip === 0) {
-      if (logo) { const lw = 150, lh = lw * 486 / 615; pdf.addImage(logo, 'PNG', (W - lw) / 2, y - 20, lw, lh, undefined, 'FAST'); y += lh - 4; }
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(...GOLD);
-      pdf.text('DOMCIFRAS', W / 2, y, { align: 'center', charSpace: 1 });
-      pdf.setDrawColor(...GOLD); pdf.setLineWidth(1); pdf.line(W / 2 - 60, y + 10, W / 2 + 60, y + 10);
+      if (rep.local) { pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9.5); pdf.setTextColor(...GOLD); pdf.text(safe(rep.local).toUpperCase(), W / 2, y, { align: 'center', charSpace: 0.6 }); }
       y += 52;
-      pdf.setFont('helvetica', 'bold'); pdf.setTextColor(...BROWN);
-      let fs = 32; pdf.setFontSize(fs); while (pdf.getTextWidth(safe(rep.name)) > W - 2 * MX && fs > 18) pdf.setFontSize(--fs);
+      pdf.setFont('times', 'normal'); pdf.setTextColor(...BROWN);
+      let fs = 34; pdf.setFontSize(fs); while (pdf.getTextWidth(safe(rep.name)) > W - 2 * MX && fs > 18) pdf.setFontSize(--fs);
       pdf.text(safe(rep.name), W / 2, y, { align: 'center' });
-      y += 26;
-      const when = h.fmtDate(rep.when);
-      if (when) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(12); pdf.setTextColor(...INK); pdf.text(safe(when), W / 2, y, { align: 'center' }); y += 18; }
+      y += 28;
+      const when = [h.fmtDate(rep.when, true), h.fmtHora(rep.hora)].filter(Boolean).join(' · ');
+      pdf.setTextColor(...INK);
+      if (when) { pdf.setFont('times', 'normal'); pdf.setFontSize(12.5); pdf.text(safe(when), W / 2, y, { align: 'center' }); y += 17; }
       if (rep.obs) {
-        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10.5); pdf.setTextColor(...BROWN);
-        const ls = pdf.splitTextToSize(safe(rep.obs), W - 2 * MX - 40).slice(0, 6);
-        y += 4; for (const l of ls) { pdf.text(l, W / 2, y, { align: 'center' }); y += 14; }
+        pdf.setFont('times', 'italic'); pdf.setFontSize(12.5);
+        for (const l of pdf.splitTextToSize(safe(rep.obs), W - 2 * MX - 40).slice(0, 5)) { pdf.text(l, W / 2, y, { align: 'center' }); y += 16; }
       }
-      y += 34;
+      y += 40;
     } else y = 80;
-    pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...GOLD);
-    pdf.text(ip ? 'ÍNDICE (continuação)' : 'ÍNDICE', MX, y);
-    pdf.setDrawColor(...GOLD); pdf.setLineWidth(0.6); pdf.line(MX, y + 7, W - MX, y + 7);
-    y += 32;
+    pdf.setDrawColor(...GOLD); pdf.setLineWidth(0.8); pdf.line(MX - 20, y, W - MX + 20, y);
+    const RH = 29;
     for (let i = range(ip)[0]; i < range(ip)[1]; i++) {
-      const s = items[i].song, n = items[i].shift || 0;
-      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(...GOLD);
-      pdf.text(`${String(i + 1).padStart(2, '0')} · TOM ${safe(h.tomOf(s, n))}`, MX, y);
-      const tx = MX + 82, pn = String(startPage[i]);
-      pdf.setFontSize(11.5); pdf.setTextColor(...INK);
-      let t = safe(s.t), cut = false; while (pdf.getTextWidth(t + (cut ? '...' : '')) > W - MX - tx - 40 && t.length > 4) { t = t.slice(0, -1); cut = true; } if (cut) t = t.trimEnd() + '...';
-      pdf.text(t, tx, y);
-      const tw = pdf.getTextWidth(t);
-      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.text(pn, W - MX, y, { align: 'right' });
-      pdf.setTextColor(...GREY); pdf.setFontSize(8);
-      let dx = tx + tw + 6; const end = W - MX - pdf.getTextWidth(pn) - 6; let dots = '';
-      while (pdf.getTextWidth(dots + ' .') < end - dx) dots += ' .';
-      pdf.text(dots, dx, y);
-      if (s.a) { pdf.setFont('helvetica', 'italic'); pdf.setFontSize(8.5); pdf.setTextColor(...GREY); pdf.text(safe(s.a), tx, y + 12); }
-      y += 38;
+      const it = items[i], s = it.song, cy = y + RH / 2 + 3.5;
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(7.5); pdf.setTextColor(...GOLD);
+      pdf.text(safe(it.mom || String(i + 1).padStart(2, '0')).toUpperCase(), MX - 20, cy);
+      const tx = MX + 68, pn = String(startPage[i]);
+      pdf.setFont('times', 'normal'); pdf.setFontSize(11.5); pdf.setTextColor(...INK);
+      let t = safe(s.t + (s.a ? ' - ' + s.a : '')), cut = false;
+      while (pdf.getTextWidth(t + (cut ? '...' : '')) > W - MX + 20 - tx - 30 && t.length > 4) { t = t.slice(0, -1); cut = true; }
+      if (cut) t = t.trimEnd() + '...';
+      pdf.text(t, tx, cy);
+      pdf.text(pn, W - MX + 20, cy, { align: 'right' });
+      y += RH;
+      pdf.setDrawColor(...LINE); pdf.setLineWidth(0.6); pdf.line(MX - 20, y, W - MX + 20, y);
     }
-    pdf.setFont('helvetica', 'italic'); pdf.setFontSize(8); pdf.setTextColor(...GREY);
-    pdf.text('Cifras no padrão Chediak · uma música por página', W / 2, H - 40, { align: 'center' });
   }
 
   // ---------- músicas ----------
@@ -89,7 +79,7 @@ export async function buildPdf(rep, items, h) {
       pdf.addPage();
       const pg = pdf.internal.getNumberOfPages();
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(...GOLD);
-      pdf.text(`${head} · ${String(i + 1).padStart(2, '0')}`, W - MX + 20, 36, { align: 'right' });
+      pdf.text(safe(items[i].mom || `${head} · ${String(i + 1).padStart(2, '0')}`).toUpperCase(), W - MX + 20, 36, { align: 'right' });
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(...GREY);
       pdf.text(String(pg), W / 2, H - 30, { align: 'center' });
       let y = TOP;
