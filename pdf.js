@@ -79,7 +79,7 @@ export async function buildPdf(rep, items, h) {
       pdf.addPage();
       const pg = pdf.internal.getNumberOfPages();
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8); pdf.setTextColor(...GOLD);
-      pdf.text(safe(items[i].mom || `${head} · ${String(i + 1).padStart(2, '0')}`).toUpperCase(), W - MX + 20, 36, { align: 'right' });
+      if (h.missa && items[i].mom) pdf.text(safe(items[i].mom).toUpperCase(), W - MX + 20, 36, { align: 'right' });
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); pdf.setTextColor(...GREY);
       pdf.text(String(pg), W / 2, H - 30, { align: 'center' });
       let y = TOP;

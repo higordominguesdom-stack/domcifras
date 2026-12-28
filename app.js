@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { buildPdf } from './pdf.js?v=13';
+import { buildPdf } from './pdf.js?v=16';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -249,7 +249,7 @@ async function sharePdf(r) {
   if (!items.length) { dialog('Este repertório ainda não tem cifras.', [['OK', null]]); return; }
   pdfBusy = true; status('Gerando o PDF…', `${items.length} cifras de "${r.name}"`, null);
   try {
-    const blob = await buildPdf(r, items, { trLine, tomOf, useFlat, fmtDate, fmtHora });
+    const blob = await buildPdf(r, items, { trLine, tomOf, useFlat, fmtDate, fmtHora, missa: missas.has(r.id) });
     const name = ('Cifras - ' + r.name + (r.when ? ' ' + r.when.split('-').reverse().join('-') : '')).replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
     const file = new File([blob], name, { type: 'application/pdf' });
     status('');
