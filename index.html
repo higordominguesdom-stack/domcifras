@@ -52,6 +52,7 @@ nav button[aria-current=page]{color:var(--gold)}
 @media(min-width:600px){.logo{height:110px}}
 .rrow{display:flex;gap:8px;align-items:stretch}.rrow .card{flex:1}.pdfb{flex:none;min-width:64px;border-radius:14px;border:1px solid var(--sand);background:transparent;color:#fff;font-weight:700}
 .mom{font-style:normal;font-size:12px;font-weight:700;color:#B8892B;text-transform:uppercase;letter-spacing:.02em}.momb{width:auto;padding:0 8px;font-size:13px}.moms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.two label{display:block;font-size:14px;font-weight:700;margin-bottom:6px}input[type=time]{height:46px;border-radius:12px;border:0;padding:0 14px;font-size:16px;color:var(--ink);background:#fff;width:100%}
+.mrow{display:flex;flex-direction:column;gap:6px}.momin{height:40px;border-radius:10px;border:1px solid #74502F;background:var(--deep);color:var(--gold);font-weight:700;text-transform:uppercase;padding:0 12px;font-size:15px}.momin::placeholder{color:#B9A27A;text-transform:none;font-weight:400}#missaItems .mom{color:var(--gold)}.pickl{display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow-y:auto}.pickl .pick{min-height:44px;text-align:left}.pickl small{color:var(--muted);font-weight:400}
 /* cifra */
 #song{background:var(--paper)}
 .bar{background:var(--brown);color:#fff;padding:10px 12px 10px 4px;display:flex;align-items:center;gap:6px}
@@ -158,13 +159,32 @@ dialog::backdrop{background:rgba(30,20,12,.6)}
 <div class="list" id="repItems"></div>
 </section>
 
-<nav id="tabs"><button id="tabLib" aria-current="page">Biblioteca</button><button id="tabReps">Repertórios</button></nav>
+<section id="missas" class="view" aria-label="Missas">
+<header>
+<div class="row"><h2>Missas</h2><span class="sp"></span><button class="ghost" id="newMissa" hidden>+ Nova missa</button></div>
+<div class="sub">Cada missa tem seus momentos e a cifra de cada um.</div>
+</header>
+<div class="list" id="missaList"></div>
+</section>
+
+<section id="missa" class="view" aria-label="Missa">
+<header>
+<div class="row"><button class="icon" id="missaBack" aria-label="Voltar" style="color:#fff;margin-left:-10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="bt"><b id="mT" style="font-size:24px"></b><small id="mW" style="white-space:pre-line"></small></div></div>
+<div class="row"><button class="gold" id="mPlay">Tocar na ordem</button><button class="ghost" id="mPdf">Compartilhar PDF</button><button class="ghost" id="mShare">Copiar link</button><button class="ghost" id="editMissa" hidden>Editar dados</button><button class="ghost" id="delMissa" hidden>Apagar</button></div>
+<div class="sub" id="mShareMsg" role="status"></div>
+</header>
+<div class="list" id="missaItems"></div>
+<div style="padding:0 14px 14px"><button class="more" id="addMom" hidden style="width:100%">+ Adicionar momento</button></div>
+</section>
+<datalist id="momlist"><option value="Entrada"><option value="Ato penitencial"><option value="Hino de louvor"><option value="Salmo"><option value="Aclamação"><option value="Ofertório"><option value="Santo"><option value="Cordeiro"><option value="Comunhão"><option value="Ação de graças"><option value="Final"></datalist>
+
+<nav id="tabs"><button id="tabLib" aria-current="page">Biblioteca</button><button id="tabReps">Repertórios</button><button id="tabMissas">Missas</button></nav>
 </div>
 
 <dialog id="dlg"><div class="dl" id="dlgBody"></div></dialog>
 
 <dialog id="dlg"><div class="dl" id="dlgBody"></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="app.js?v=13"></script>
+<script type="module" src="app.js?v=14"></script>
 </body>
 </html>

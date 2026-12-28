@@ -101,6 +101,7 @@ function show(v) {
   $('tabs').style.display = v === 'song' ? 'none' : '';
   $('tabLib').setAttribute('aria-current', v === 'lib' ? 'page' : 'false');
   $('tabReps').setAttribute('aria-current', v === 'reps' || v === 'rep' ? 'page' : 'false');
+  $('tabMissas').setAttribute('aria-current', v === 'missas' || v === 'missa' ? 'page' : 'false');
   if (v !== 'song') stopRoll();
 }
 
@@ -172,7 +173,7 @@ function startRoll() {
 $('roll').onclick = () => rollTimer ? stopRoll() : startRoll();
 $('spd').onclick = () => { speed = speed >= 3 ? 0.5 : speed + 0.5; store.set('speed', speed); $('spd').textContent = speed + 'x'; };
 reduce.addEventListener('change', () => { if (reduce.matches) stopRoll(); });
-$('back').onclick = () => { if (history.state && history.state.dom === 'song') history.back(); else if (curRep) openRep(curRep.id); else { show('lib'); renderLib(); } };
+$('back').onclick = () => { if (history.state && history.state.dom === 'song') history.back(); else if (curRep && curRep.src) openMissa(curRep.id); else if (curRep) openRep(curRep.id); else { show('lib'); renderLib(); } };
 $('prev').onclick = () => { if (repPos > 0) { repPos--; openSong(curRep.items[repPos].id, true); } };
 $('next').onclick = () => { if (repPos < curRep.items.length - 1) { repPos++; openSong(curRep.items[repPos].id, true); } };
 $('addRep').onclick = () => pickRep(cur);
@@ -242,18 +243,18 @@ async function sharePdf(r) {
 }
 $('delRep').onclick = () => dialog('Apagar este repertório?', [['Apagar', async () => { const id = curRep.id; curRep = null; show('reps'); try { await deleteDoc(doc(db, 'reps', id)); } catch (e) { status('Não foi possível apagar', e.message); } }], ['Cancelar', null]]);
 $('newRep').onclick = () => repForm();
-function repForm(then, edit) {
+function repForm(then, edit, kind) {
   const name = el('input', { type: 'text', id: 'rn', placeholder: 'Ex.: Missa de domingo', value: edit ? edit.name : '' });
   const d = new Date(), when = el('input', { type: 'date', id: 'rd', value: edit ? (edit.when || '') : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` });
   const local = el('input', { type: 'text', id: 'rl', placeholder: 'Ex.: Santuário São Francisco de Assis', value: edit ? (edit.local || '') : '' });
   const hora = el('input', { type: 'time', id: 'rh', value: edit ? (edit.hora || '') : '' });
   const obs = el('textarea', { id: 'ro', rows: 3, placeholder: 'Ex.: Sagrada Família: Jesus, Maria e José', value: edit ? (edit.obs || '') : '' });
-  $('dlgBody').replaceChildren(el('h3', { textContent: edit ? 'Editar repertório' : 'Novo repertório' }), el('label', { htmlFor: 'rn', textContent: 'Título (ex.: Cantos da Missa)' }), name, el('label', { htmlFor: 'rl', textContent: 'Local' }), local,
+  $('dlgBody').replaceChildren(el('h3', { textContent: edit ? 'Editar dados' : kind === 'missa' ? 'Nova missa' : 'Novo repertório' }), el('label', { htmlFor: 'rn', textContent: 'Título (ex.: Cantos da Missa)' }), name, el('label', { htmlFor: 'rl', textContent: 'Local' }), local,
     el('div', { className: 'two' }, el('div', {}, el('label', { htmlFor: 'rd', textContent: 'Data' }), when), el('div', {}, el('label', { htmlFor: 'rh', textContent: 'Horário' }), hora)),
     el('label', { htmlFor: 'ro', textContent: 'Observações (celebração ou outras informações)' }), obs,
     el('button', { className: 'gold', textContent: edit ? 'Salvar' : 'Criar', on: { click: async () => {
-      if (edit) { edit.name = name.value.trim() || edit.name; edit.when = when.value; edit.local = local.value.trim(); edit.hora = hora.value; edit.obs = obs.value.trim(); $('dlg').close(); await saveRep(edit); openRep(edit.id); return; }
-      const r = { id: Date.now().toString(36), name: name.value.trim() || 'Cantos da Missa', when: when.value, local: local.value.trim(), hora: hora.value, obs: obs.value.trim(), items: [] }; if (then) then(r); $('dlg').close(); await saveRep(r); if (!then) openRep(r.id); } } }),
+      if (edit) { edit.name = name.value.trim() || edit.name; edit.when = when.value; edit.local = local.value.trim(); edit.hora = hora.value; edit.obs = obs.value.trim(); $('dlg').close(); if (kind === 'missa') { await saveMissa(edit); openMissa(edit.id); } else { await saveRep(edit); openRep(edit.id); } return; }
+      const r = { id: Date.now().toString(36), name: name.value.trim() || 'Cantos da Missa', when: when.value, local: local.value.trim(), hora: hora.value, obs: obs.value.trim(), items: [] }; if (kind === 'missa') { r.items = MOMS.filter(m => m !== 'Ação de graças').map(m => ({ mom: m, id: '', shift: 0 })); $('dlg').close(); await saveMissa(r); openMissa(r.id); return; } if (then) then(r); $('dlg').close(); await saveRep(r); if (!then) openRep(r.id); } } }),
     el('button', { className: 'pick', textContent: 'Cancelar', on: { click: () => $('dlg').close() } }));
   $('dlg').showModal(); name.focus();
 }
@@ -277,23 +278,97 @@ function dialog(title, opts) {
   $('dlg').showModal();
 }
 async function saveRep(r) {
+  if (r.src) return saveMissa(r.src);
   reps.set(r.id, r);
   try { await setDoc(doc(db, 'reps', r.id), { name: r.name, when: r.when, local: r.local || '', hora: r.hora || '', obs: r.obs || '', items: r.items.map(i => ({ id: i.id, shift: i.shift || 0, mom: i.mom || '' })) }); }
   catch (e) { status('Não foi possível salvar o repertório', e.message); }
 }
 
+/* ---------- missas ---------- */
+let missas = new Map();
+const missaArr = () => [...missas.values()].sort((a, b) => (b.when || '').localeCompare(a.when || '') || (a.name || '').localeCompare(b.name || ''));
+function renderMissas() {
+  $('newMissa').hidden = !canEdit();
+  const list = missaArr().map(r => el('div', { className: 'rrow' }, el('button', { className: 'card', on: { click: () => openMissa(r.id) } },
+    el('span', { className: 'tom', textContent: String(r.items.filter(i => i.id).length) }),
+    el('span', { className: 'ct' }, el('b', { textContent: r.name }), el('small', { textContent: [fmtDate(r.when), fmtHora(r.hora), r.local].filter(Boolean).join(' · ') || 'Sem data' }))),
+    el('button', { className: 'pdfb', textContent: 'PDF', 'aria-label': 'Compartilhar PDF de ' + r.name, on: { click: () => sharePdf(r) } })));
+  if (!list.length) list.push(el('p', { className: 'note', textContent: canEdit() ? 'Nenhuma missa ainda. Toque em "+ Nova missa" para montar a primeira.' : 'Nenhuma missa ainda.' }));
+  $('missaList').replaceChildren(...list);
+}
+let missaTimer;
+async function saveMissa(r, later) {
+  missas.set(r.id, r);
+  const go = async () => { try { await setDoc(doc(db, 'missas', r.id), { name: r.name, when: r.when || '', local: r.local || '', hora: r.hora || '', obs: r.obs || '', items: r.items.map(i => ({ mom: i.mom || '', id: i.id || '', shift: i.shift || 0 })) }); } catch (e) { status('Não foi possível salvar a missa', e.message); } };
+  clearTimeout(missaTimer); if (later) missaTimer = setTimeout(go, 600); else await go();
+}
+const playlist = r => ({ id: r.id, name: r.name, src: r, items: r.items.filter(i => i.id && songs.has(i.id)) });
+function openMissa(id) {
+  const r = missas.get(id); if (!r) { show('missas'); renderMissas(); return; }
+  curRep = null; repPos = -1;
+  if (!$('missa').classList.contains('on') && !(history.state && history.state.dom === 'rep')) push('rep', '#m-' + id); else try { history.replaceState(history.state, '', '#m-' + id); } catch {}
+  const ed = canEdit();
+  $('mT').textContent = r.name; $('mW').textContent = [r.local, [fmtDate(r.when), fmtHora(r.hora)].filter(Boolean).join(' · '), r.obs].filter(Boolean).join('\n');
+  $('editMissa').hidden = $('delMissa').hidden = $('addMom').hidden = !ed; $('mShareMsg').textContent = '';
+  const rows = r.items.map((it, i) => {
+    const s = it.id ? songs.get(it.id) : null;
+    const momEl = ed ? el('input', { type: 'text', className: 'momin', value: it.mom || '', placeholder: 'Momento (ex.: ENTRADA)', 'aria-label': 'Momento ' + (i + 1), list: 'momlist', on: { input: e => { it.mom = e.target.value; saveMissa(r, true); } } })
+      : el('em', { className: 'mom', textContent: it.mom || '' });
+    const songBtn = el('button', { className: 'open', on: { click: () => { if (s) { curRep = playlist(r); repPos = curRep.items.indexOf(it); openSong(it.id, true); } else if (ed) pickSong(r, i); } } },
+      el('b', { textContent: s ? s.t : (it.id ? 'Cifra removida do Drive' : (ed ? 'Escolher cifra…' : 'Sem cifra')) }),
+      s ? el('small', {}, 'Tom ', el('i', { textContent: tomOf(s, it.shift || 0) }), s.a ? ' · ' + s.a : '') : null);
+    const row = el('div', { className: 'mrow' }, momEl, el('div', { className: 'ri' }, songBtn));
+    if (ed) row.lastChild.append(
+      el('button', { className: 'sq momb', textContent: s ? 'Trocar' : 'Cifra', 'aria-label': 'Escolher a cifra deste momento', on: { click: () => pickSong(r, i) } }),
+      el('button', { className: 'sq', textContent: '↑', 'aria-label': 'Subir na ordem', disabled: i === 0, on: { click: () => { [r.items[i - 1], r.items[i]] = [r.items[i], r.items[i - 1]]; saveMissa(r); openMissa(r.id); } } }),
+      el('button', { className: 'sq', textContent: '−', 'aria-label': 'Retirar este momento', on: { click: () => { r.items.splice(i, 1); saveMissa(r); openMissa(r.id); } } }));
+    return row;
+  });
+  if (!rows.length) rows.push(el('p', { className: 'note', textContent: 'Nenhum momento ainda. Toque em "+ Adicionar momento".' }));
+  $('missaItems').replaceChildren(...rows);
+  show('missa');
+}
+function pickSong(r, i) {
+  const q = el('input', { type: 'search', id: 'ps', placeholder: 'Buscar cifra pelo nome, artista ou letra', autocomplete: 'off' });
+  const box = el('div', { className: 'pickl' });
+  const draw = () => {
+    const w = plain(q.value).trim().split(/\s+/).filter(Boolean);
+    const all = [...songs.values()].filter(s => w.every(x => s._f.includes(x))).sort((a, b) => a._k.localeCompare(b._k)).slice(0, 60);
+    box.replaceChildren(...all.map(s => el('button', { className: 'pick', on: { click: () => { r.items[i].id = s.id; r.items[i].shift = shift[s.id] || 0; $('dlg').close(); saveMissa(r); openMissa(r.id); } } }, el('b', { textContent: s.t }), s.a ? el('small', { textContent: ' · ' + s.a }) : null)));
+  };
+  q.addEventListener('input', draw);
+  $('dlgBody').replaceChildren(el('h3', { textContent: 'Cifra para ' + (r.items[i].mom || 'este momento') }), q, box, el('button', { className: 'pick', textContent: 'Cancelar', on: { click: () => $('dlg').close() } }));
+  draw(); $('dlg').showModal(); q.focus();
+}
+$('tabMissas').onclick = () => { curRep = null; show('missas'); renderMissas(); };
+$('newMissa').onclick = () => repForm(null, null, 'missa');
+$('missaBack').onclick = () => { if (history.state && history.state.dom === 'rep') { history.back(); return; } show('missas'); renderMissas(); };
+$('editMissa').onclick = () => { const r = missas.get(location.hash.slice(3)); if (r) repForm(null, r, 'missa'); };
+$('addMom').onclick = () => { const r = missas.get(location.hash.slice(3)); if (!r) return; r.items.push({ mom: '', id: '', shift: 0 }); saveMissa(r); openMissa(r.id); const ins = document.querySelectorAll('#missaItems .momin'); ins[ins.length - 1]?.focus(); };
+$('mPlay').onclick = () => { const r = missas.get(location.hash.slice(3)); if (!r) return; const p = playlist(r); if (p.items.length) { curRep = p; repPos = 0; openSong(p.items[0].id, true); } };
+$('mPdf').onclick = () => { const r = missas.get(location.hash.slice(3)); if (r) sharePdf(r); };
+$('mShare').onclick = async () => { const url = location.href.split('#')[0] + location.hash; if (navigator.share) { try { await navigator.share({ title: $('mT').textContent, url }); return; } catch {} } try { await navigator.clipboard.writeText(url); $('mShareMsg').textContent = 'Link copiado.'; } catch { $('mShareMsg').textContent = 'Copie este link: ' + url; } };
+$('delMissa').onclick = () => dialog('Apagar esta missa?', [['Apagar', async () => { const id = location.hash.slice(3); show('missas'); try { await deleteDoc(doc(db, 'missas', id)); } catch (e) { status('Não foi possível apagar', e.message); } }], ['Cancelar', null]]);
+
 /* ---------- abas e link ---------- */
 $('tabLib').onclick = () => { show('lib'); renderLib(); };
 $('tabReps').onclick = () => { curRep = null; show('reps'); renderReps(); };
-function route() { const m = location.hash.match(/^#r-([a-z0-9]+)$/); if (m && reps.has(m[1]) && songs.size && !$('song').classList.contains('on')) openRep(m[1]); }
+function route() {
+  if (!songs.size || $('song').classList.contains('on')) return;
+  const m = location.hash.match(/^#([rm])-([a-z0-9]+)$/);
+  if (m && m[1] === 'r' && reps.has(m[2]) && !$('rep').classList.contains('on')) openRep(m[2]);
+  if (m && m[1] === 'm' && missas.has(m[2]) && !$('missa').classList.contains('on')) openMissa(m[2]);
+}
 addEventListener('hashchange', route);
 // Botão voltar do celular: fecha a cifra ou o repertório, como o voltar do app.
 addEventListener('popstate', () => {
   navPop = true;
   try {
     const st = history.state;
-    if (st && st.dom === 'rep' && curRep && reps.has(curRep.id)) openRep(curRep.id);
+    if (st && st.dom === 'rep' && curRep && curRep.src && missas.has(curRep.id)) openMissa(curRep.id);
+    else if (st && st.dom === 'rep' && curRep && reps.has(curRep.id)) openRep(curRep.id);
     else if (st && st.dom === 'song' && cur) openSong(cur.id, !!curRep);
+    else if ($('missa').classList.contains('on') || ($('song').classList.contains('on') && curRep && curRep.src)) { curRep = null; show('missas'); renderMissas(); }
     else if ($('rep').classList.contains('on') || ($('song').classList.contains('on') && curRep)) { curRep = null; show('reps'); renderReps(); }
     else { curRep = null; show('lib'); renderLib(); }
   } finally { navPop = false; }
@@ -408,6 +483,13 @@ onSnapshot(collection(db, 'lib'), snap => {
   songs = m;
   clearTimeout(tm); tm = setTimeout(() => { buildTags(); if ($('lib').classList.contains('on')) renderLib(); route(); }, 100);
 }, e => { clearTimeout(t0); $('count').textContent = 'Não foi possível carregar as cifras: ' + e.message; });
+onSnapshot(collection(db, 'missas'), snap => {
+  missas = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data(), items: (d.data().items || []).map(i => ({ ...i })) }]));
+  if ($('missas').classList.contains('on')) renderMissas();
+  const ae = document.activeElement;
+  if ($('missa').classList.contains('on') && !(ae && ae.classList && ae.classList.contains('momin'))) { const id = location.hash.slice(3); if (missas.has(id)) openMissa(id); }
+  route();
+}, () => {});
 onSnapshot(collection(db, 'reps'), snap => {
   reps = new Map(snap.docs.map(d => [d.id, { id: d.id, ...d.data(), items: (d.data().items || []).map(i => ({ ...i })) }]));
   if ($('reps').classList.contains('on')) renderReps();
