@@ -207,7 +207,6 @@ function renderReps() {
     el('span', { className: 'tom', textContent: String(r.items.length) }),
     el('span', { className: 'ct' }, el('b', { textContent: r.name }), el('small', { textContent: fmtDate(r.when) || 'Sem data' }))),
     el('button', { className: 'pdfb', textContent: 'PDF', 'aria-label': 'Compartilhar PDF de ' + r.name, on: { click: () => sharePdf(r) } })));
-  if (!list.length) list.push(el('p', { className: 'note', textContent: canEdit() ? 'Nenhum repertório ainda. Toque em "+ Novo" para criar o primeiro.' : 'Nenhum repertório ainda.' }));
   $('repList').replaceChildren(...list);
 }
 function openRep(id) {
