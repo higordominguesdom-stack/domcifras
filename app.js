@@ -311,7 +311,6 @@ function renderMissas() {
     el('span', { className: 'tom', textContent: String(r.items.filter(i => i.id).length) }),
     el('span', { className: 'ct' }, el('b', { textContent: r.name }), el('small', { textContent: [fmtDate(r.when), fmtHora(r.hora), r.local].filter(Boolean).join(' · ') || 'Sem data' }))),
     el('button', { className: 'pdfb', textContent: 'PDF', 'aria-label': 'Compartilhar PDF de ' + r.name, on: { click: () => sharePdf(r) } })));
-  if (!list.length) list.push(el('p', { className: 'note', textContent: canEdit() ? 'Nenhuma missa ainda. Toque em "+ Nova missa" para montar a primeira.' : 'Nenhuma missa ainda.' }));
   $('missaList').replaceChildren(...list);
 }
 let missaTimer;
