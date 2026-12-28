@@ -94,6 +94,7 @@ body.stage #meta{color:#B8AEB0}
 .gold{min-height:48px;border-radius:12px;border:0;background:var(--gold);color:var(--ink);font-size:16px;font-weight:700;padding:0 16px}
 .box{border-radius:14px;background:var(--paper);padding:14px;display:flex;flex-direction:column;gap:10px}
 .box label{font-size:14px;font-weight:700}
+textarea{border:1px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-size:16px;color:var(--ink);background:#fff;width:100%;resize:vertical}
 .box input{border:1px solid var(--line)}
 #status{cursor:pointer;display:none;margin:0 14px 10px;padding:12px 14px;border-radius:12px;background:var(--deep);color:var(--sand);font-size:14px}
 #status.on{display:block}
@@ -149,8 +150,8 @@ dialog::backdrop{background:rgba(30,20,12,.6)}
 
 <section id="rep" class="view" aria-label="Repertório">
 <header>
-<div class="row"><button class="icon" id="repBack" aria-label="Voltar" style="color:#fff;margin-left:-10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="bt"><b id="rT" style="font-size:24px"></b><small id="rW"></small></div></div>
-<div class="row"><button class="gold" id="play">Tocar na ordem</button><button class="ghost" id="pdfBtn">Compartilhar PDF</button><button class="ghost" id="share">Copiar link</button><button class="ghost" id="delRep" hidden>Apagar</button></div>
+<div class="row"><button class="icon" id="repBack" aria-label="Voltar" style="color:#fff;margin-left:-10px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><div class="bt"><b id="rT" style="font-size:24px"></b><small id="rW" style="white-space:pre-line"></small></div></div>
+<div class="row"><button class="gold" id="play">Tocar na ordem</button><button class="ghost" id="pdfBtn">Compartilhar PDF</button><button class="ghost" id="share">Copiar link</button><button class="ghost" id="editRep" hidden>Editar</button><button class="ghost" id="delRep" hidden>Apagar</button></div>
 <div class="sub" id="shareMsg" role="status"></div>
 </header>
 <div class="list" id="repItems"></div>
@@ -163,6 +164,6 @@ dialog::backdrop{background:rgba(30,20,12,.6)}
 
 <dialog id="dlg"><div class="dl" id="dlgBody"></div></dialog>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

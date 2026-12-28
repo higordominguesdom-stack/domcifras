@@ -1,6 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { buildPdf } from './pdf.js?v=11';
+import { buildPdf } from './pdf.js?v=12';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -193,7 +193,7 @@ function openRep(id) {
   const r = reps.get(id); if (!r) { show('reps'); renderReps(); return; }
   curRep = r; repPos = -1;
   if (!$('rep').classList.contains('on') && !(history.state && history.state.dom === 'rep')) push('rep', '#r-' + id); else try { history.replaceState(history.state, '', '#r-' + id); } catch {}
-  $('rT').textContent = r.name; $('rW').textContent = fmtDate(r.when); $('delRep').hidden = !canEdit(); $('shareMsg').textContent = '';
+  $('rT').textContent = r.name; $('rW').textContent = [fmtDate(r.when), r.obs].filter(Boolean).join(' · '); $('delRep').hidden = !canEdit(); $('editRep').hidden = !canEdit(); $('shareMsg').textContent = '';
   const items = r.items.map((it, i) => {
     const s = songs.get(it.id);
     const row = el('div', { className: 'ri' }, el('span', { className: 'n', textContent: String(i + 1) }),
@@ -218,6 +218,7 @@ $('share').onclick = async () => {
   catch { $('shareMsg').textContent = 'Copie este link: ' + url; }
 };
 $('pdfBtn').onclick = () => sharePdf(curRep);
+$('editRep').onclick = () => repForm(null, curRep);
 let pdfBusy = false;
 async function sharePdf(r) {
   if (pdfBusy || !r) return;
@@ -238,11 +239,15 @@ async function sharePdf(r) {
 }
 $('delRep').onclick = () => dialog('Apagar este repertório?', [['Apagar', async () => { const id = curRep.id; curRep = null; show('reps'); try { await deleteDoc(doc(db, 'reps', id)); } catch (e) { status('Não foi possível apagar', e.message); } }], ['Cancelar', null]]);
 $('newRep').onclick = () => repForm();
-function repForm(then) {
-  const name = el('input', { type: 'text', id: 'rn', placeholder: 'Ex.: Missa de domingo' });
-  const d = new Date(), when = el('input', { type: 'date', id: 'rd', value: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` });
-  $('dlgBody').replaceChildren(el('h3', { textContent: 'Novo repertório' }), el('label', { htmlFor: 'rn', textContent: 'Nome' }), name, el('label', { htmlFor: 'rd', textContent: 'Data' }), when,
-    el('button', { className: 'gold', textContent: 'Criar', on: { click: async () => { const r = { id: Date.now().toString(36), name: name.value.trim() || 'Repertório', when: when.value, items: [] }; if (then) then(r); $('dlg').close(); await saveRep(r); if (!then) openRep(r.id); } } }),
+function repForm(then, edit) {
+  const name = el('input', { type: 'text', id: 'rn', placeholder: 'Ex.: Missa de domingo', value: edit ? edit.name : '' });
+  const d = new Date(), when = el('input', { type: 'date', id: 'rd', value: edit ? (edit.when || '') : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` });
+  const obs = el('textarea', { id: 'ro', rows: 4, placeholder: 'Ex.: Paróquia São José · 19h30 · Missa de Ação de Graças', value: edit ? (edit.obs || '') : '' });
+  $('dlgBody').replaceChildren(el('h3', { textContent: edit ? 'Editar repertório' : 'Novo repertório' }), el('label', { htmlFor: 'rn', textContent: 'Nome' }), name, el('label', { htmlFor: 'rd', textContent: 'Data' }), when,
+    el('label', { htmlFor: 'ro', textContent: 'Observações (local, horário, celebração…). Saem na capa do PDF.' }), obs,
+    el('button', { className: 'gold', textContent: edit ? 'Salvar' : 'Criar', on: { click: async () => {
+      if (edit) { edit.name = name.value.trim() || edit.name; edit.when = when.value; edit.obs = obs.value.trim(); $('dlg').close(); await saveRep(edit); openRep(edit.id); return; }
+      const r = { id: Date.now().toString(36), name: name.value.trim() || 'Repertório', when: when.value, obs: obs.value.trim(), items: [] }; if (then) then(r); $('dlg').close(); await saveRep(r); if (!then) openRep(r.id); } } }),
     el('button', { className: 'pick', textContent: 'Cancelar', on: { click: () => $('dlg').close() } }));
   $('dlg').showModal(); name.focus();
 }
@@ -256,7 +261,7 @@ function dialog(title, opts) {
 }
 async function saveRep(r) {
   reps.set(r.id, r);
-  try { await setDoc(doc(db, 'reps', r.id), { name: r.name, when: r.when, items: r.items.map(i => ({ id: i.id, shift: i.shift || 0 })) }); }
+  try { await setDoc(doc(db, 'reps', r.id), { name: r.name, when: r.when, obs: r.obs || '', items: r.items.map(i => ({ id: i.id, shift: i.shift || 0 })) }); }
   catch (e) { status('Não foi possível salvar o repertório', e.message); }
 }
 

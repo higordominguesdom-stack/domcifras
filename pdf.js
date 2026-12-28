@@ -27,7 +27,9 @@ export async function buildPdf(rep, items, h) {
   const pdf = new jsPDF({ unit: 'pt', format: 'a4' });
   const logo = await logoData();
   const head = safe(rep.name).toUpperCase();
-  const PER = 13, idxPages = Math.max(1, Math.ceil(items.length / PER));
+  const first = rep.obs ? 10 : 12, PER = 17; // músicas no índice: 1ª página (capa) e seguintes
+  const idxPages = 1 + Math.max(0, Math.ceil((items.length - first) / PER));
+  const range = ip => ip === 0 ? [0, Math.min(items.length, first)] : [first + (ip - 1) * PER, Math.min(items.length, first + ip * PER)];
 
   // Planeja as páginas de cada música antes, para o índice saber o número da página.
   const plans = items.map(it => planSong(pdf, it, h));
@@ -49,13 +51,18 @@ export async function buildPdf(rep, items, h) {
       y += 26;
       const when = h.fmtDate(rep.when);
       if (when) { pdf.setFont('helvetica', 'normal'); pdf.setFontSize(12); pdf.setTextColor(...INK); pdf.text(safe(when), W / 2, y, { align: 'center' }); y += 18; }
+      if (rep.obs) {
+        pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10.5); pdf.setTextColor(...BROWN);
+        const ls = pdf.splitTextToSize(safe(rep.obs), W - 2 * MX - 40).slice(0, 6);
+        y += 4; for (const l of ls) { pdf.text(l, W / 2, y, { align: 'center' }); y += 14; }
+      }
       y += 34;
     } else y = 80;
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10); pdf.setTextColor(...GOLD);
     pdf.text(ip ? 'ÍNDICE (continuação)' : 'ÍNDICE', MX, y);
     pdf.setDrawColor(...GOLD); pdf.setLineWidth(0.6); pdf.line(MX, y + 7, W - MX, y + 7);
     y += 32;
-    for (let i = ip * PER; i < Math.min(items.length, (ip + 1) * PER); i++) {
+    for (let i = range(ip)[0]; i < range(ip)[1]; i++) {
       const s = items[i].song, n = items[i].shift || 0;
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(8.5); pdf.setTextColor(...GOLD);
       pdf.text(`${String(i + 1).padStart(2, '0')} · TOM ${safe(h.tomOf(s, n))}`, MX, y);
