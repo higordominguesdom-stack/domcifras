@@ -1,5 +1,6 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { buildPdf } from './pdf.js?v=11';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, onSnapshot, setDoc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const firebaseConfig = {
@@ -181,9 +182,10 @@ const repArr = () => [...reps.values()].sort((a, b) => (b.when || '').localeComp
 const fmtDate = d => { if (!d) return ''; const [y, m, dd] = d.split('-').map(Number); return new Date(y, m - 1, dd).toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' }); };
 function renderReps() {
   $('newRep').hidden = !canEdit();
-  const list = repArr().map(r => el('button', { className: 'card', on: { click: () => openRep(r.id) } },
+  const list = repArr().map(r => el('div', { className: 'rrow' }, el('button', { className: 'card', on: { click: () => openRep(r.id) } },
     el('span', { className: 'tom', textContent: String(r.items.length) }),
-    el('span', { className: 'ct' }, el('b', { textContent: r.name }), el('small', { textContent: fmtDate(r.when) || 'Sem data' }))));
+    el('span', { className: 'ct' }, el('b', { textContent: r.name }), el('small', { textContent: fmtDate(r.when) || 'Sem data' }))),
+    el('button', { className: 'pdfb', textContent: 'PDF', 'aria-label': 'Compartilhar PDF de ' + r.name, on: { click: () => sharePdf(r) } })));
   if (!list.length) list.push(el('p', { className: 'note', textContent: canEdit() ? 'Nenhum repertório ainda. Toque em "+ Novo" para criar o primeiro.' : 'Nenhum repertório ainda.' }));
   $('repList').replaceChildren(...list);
 }
@@ -215,6 +217,25 @@ $('share').onclick = async () => {
   try { await navigator.clipboard.writeText(url); $('shareMsg').textContent = 'Link copiado. Quem abrir vê as mesmas músicas, na mesma ordem e no mesmo tom.'; }
   catch { $('shareMsg').textContent = 'Copie este link: ' + url; }
 };
+$('pdfBtn').onclick = () => sharePdf(curRep);
+let pdfBusy = false;
+async function sharePdf(r) {
+  if (pdfBusy || !r) return;
+  const items = r.items.map(i => ({ song: songs.get(i.id), shift: i.shift || 0 })).filter(i => i.song);
+  if (!items.length) { dialog('Este repertório ainda não tem cifras.', [['OK', null]]); return; }
+  pdfBusy = true; status('Gerando o PDF…', `${items.length} cifras de "${r.name}"`, null);
+  try {
+    const blob = await buildPdf(r, items, { trLine, tomOf, useFlat, fmtDate });
+    const name = ('Cifras - ' + r.name + (r.when ? ' ' + r.when.split('-').reverse().join('-') : '')).replace(/[\\/:*?"<>|]/g, '-') + '.pdf';
+    const file = new File([blob], name, { type: 'application/pdf' });
+    status('');
+    const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+    const save = () => { const a = el('a', { href: URL.createObjectURL(blob), download: name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); };
+    const share = async () => { try { await navigator.share({ files: [file], title: name }); } catch (e) { if (e.name !== 'AbortError') save(); } };
+    dialog('PDF pronto: ' + name, [...(canShare ? [['Compartilhar (WhatsApp, Drive, e-mail…)', share]] : []), ['Salvar no aparelho', save], ['Abrir para ver', () => window.open(URL.createObjectURL(blob), '_blank')], ['Fechar', null]]);
+  } catch (e) { status('Não foi possível gerar o PDF', (e.message || String(e)) + ' Toque aqui para fechar.', null); }
+  finally { pdfBusy = false; }
+}
 $('delRep').onclick = () => dialog('Apagar este repertório?', [['Apagar', async () => { const id = curRep.id; curRep = null; show('reps'); try { await deleteDoc(doc(db, 'reps', id)); } catch (e) { status('Não foi possível apagar', e.message); } }], ['Cancelar', null]]);
 $('newRep').onclick = () => repForm();
 function repForm(then) {
