@@ -126,8 +126,11 @@ function renderLib() {
 $('q').addEventListener('input', () => { limit = 80; renderLib(); });
 
 /* ---------- cifra ---------- */
+let navPop = false;
+const push = (kind, url) => { if (!navPop) try { history.pushState({ dom: kind }, '', url ?? location.href); } catch {} };
 function openSong(id, fromRep) {
   const s = songs.get(id); if (!s) return;
+  if (!$('song').classList.contains('on')) push('song');
   cur = s; if (!fromRep) { curRep = null; repPos = -1; }
   $('sT').textContent = s.t; $('sA').textContent = s.a || '';
   $('repnav').classList.toggle('on', !!curRep);
@@ -168,7 +171,7 @@ function startRoll() {
 $('roll').onclick = () => rollTimer ? stopRoll() : startRoll();
 $('spd').onclick = () => { speed = speed >= 3 ? 0.5 : speed + 0.5; store.set('speed', speed); $('spd').textContent = speed + 'x'; };
 reduce.addEventListener('change', () => { if (reduce.matches) stopRoll(); });
-$('back').onclick = () => { if (curRep) openRep(curRep.id); else { show('lib'); renderLib(); } };
+$('back').onclick = () => { if (history.state && history.state.dom === 'song') history.back(); else if (curRep) openRep(curRep.id); else { show('lib'); renderLib(); } };
 $('prev').onclick = () => { if (repPos > 0) { repPos--; openSong(curRep.items[repPos].id, true); } };
 $('next').onclick = () => { if (repPos < curRep.items.length - 1) { repPos++; openSong(curRep.items[repPos].id, true); } };
 $('addRep').onclick = () => pickRep(cur);
@@ -187,7 +190,7 @@ function renderReps() {
 function openRep(id) {
   const r = reps.get(id); if (!r) { show('reps'); renderReps(); return; }
   curRep = r; repPos = -1;
-  try { history.replaceState(null, '', '#r-' + id); } catch {}
+  if (!$('rep').classList.contains('on') && !(history.state && history.state.dom === 'rep')) push('rep', '#r-' + id); else try { history.replaceState(history.state, '', '#r-' + id); } catch {}
   $('rT').textContent = r.name; $('rW').textContent = fmtDate(r.when); $('delRep').hidden = !canEdit(); $('shareMsg').textContent = '';
   const items = r.items.map((it, i) => {
     const s = songs.get(it.id);
@@ -204,7 +207,7 @@ function openRep(id) {
   $('repItems').replaceChildren(...items);
   show('rep');
 }
-$('repBack').onclick = () => { curRep = null; try { history.replaceState(null, '', location.pathname + location.search); } catch {} show('reps'); renderReps(); };
+$('repBack').onclick = () => { if (history.state && history.state.dom === 'rep') { history.back(); return; } curRep = null; try { history.replaceState(null, '', location.pathname + location.search); } catch {} show('reps'); renderReps(); };
 $('play').onclick = () => { if (curRep && curRep.items.length) { repPos = 0; openSong(curRep.items[0].id, true); } };
 $('share').onclick = async () => {
   const url = location.href.split('#')[0] + '#r-' + curRep.id;
@@ -241,6 +244,17 @@ $('tabLib').onclick = () => { show('lib'); renderLib(); };
 $('tabReps').onclick = () => { curRep = null; show('reps'); renderReps(); };
 function route() { const m = location.hash.match(/^#r-([a-z0-9]+)$/); if (m && reps.has(m[1]) && songs.size && !$('song').classList.contains('on')) openRep(m[1]); }
 addEventListener('hashchange', route);
+// Botão voltar do celular: fecha a cifra ou o repertório, como o voltar do app.
+addEventListener('popstate', () => {
+  navPop = true;
+  try {
+    const st = history.state;
+    if (st && st.dom === 'rep' && curRep && reps.has(curRep.id)) openRep(curRep.id);
+    else if (st && st.dom === 'song' && cur) openSong(cur.id, !!curRep);
+    else if ($('rep').classList.contains('on') || ($('song').classList.contains('on') && curRep)) { curRep = null; show('reps'); renderReps(); }
+    else { curRep = null; show('lib'); renderLib(); }
+  } finally { navPop = false; }
+});
 
 function status(t, d, p) { $('status').classList.toggle('on', !!t); $('stT').textContent = t || ''; $('stD').textContent = d || ''; $('stP').style.width = (p == null ? 0 : p * 100) + '%'; $('stP').parentNode.style.display = p == null ? 'none' : ''; }
 $('status').addEventListener('click', () => { if (!$('stP').parentNode.style.display) return; status(''); });
